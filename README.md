@@ -12,6 +12,29 @@ dull rumble through.
 Pure Lua, server + client. An optional native module (Windows x64) adds Steam Audio rendering:
 HRTF, simulated reverb and echoes, Doppler (see [below](#optional-native-backend-steam-audio)).
 
+## Install
+
+**PBA Light (pure Lua): subscribe on the Steam Workshop**, nothing else to do:
+[Physically Based Audio on the Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3836359016).
+The Workshop keeps it up to date.
+
+**PBA full (Steam Audio rendering: HRTF, simulated reverb, echoes, Doppler)** is the Workshop addon
+plus two DLLs that the Workshop cannot ship. Windows 64-bit only:
+
+1. Subscribe to the Workshop addon above (the DLLs need its Lua).
+2. Download `gmcl_pba_win64.dll` and `phonon.dll` from the
+   [latest release](https://github.com/ExtReMLapin/gmod-pba/releases/latest) (the two files of its
+   assets list; the source code of this repository does not contain them).
+3. Close the game, then copy both files into `garrysmod/lua/bin/` of your Garry's Mod folder
+   (Steam > right click Garry's Mod > Manage > Browse local files; create `lua/bin` inside
+   `garrysmod` if it does not exist). For example `...\steamapps\common\GarrysMod\garrysmod\lua\bin\gmcl_pba_win64.dll`.
+4. Start the 64-bit game (`gmod_win64.exe`, Steam's 64-bit launch option), not the 32-bit `gmod.exe`.
+   The Steam Audio tab of the PBA menu says whether the module loaded.
+
+On a new release, replace both files again (the game closed): the Workshop updates the Lua only, and
+the console tells you when a newer module is out. To build the DLLs yourself, see
+[below](#optional-native-backend-steam-audio).
+
 ## What it does
 
 - **Paths through openings.** Rooms and doorways come from the map's own areaportals; maps
@@ -86,8 +109,10 @@ All the other acoustic constants are convars too (`find pba_`). Client: `pba_cl_
 ## Optional native backend (Steam Audio)
 
 `native/` builds `gmcl_pba_win64.dll`, an optional binary module using Valve's Steam Audio.
-It cannot be shipped through the Workshop: copy it with `phonon.dll` (Steam Audio's runtime)
-into `garrysmod/lua/bin`. Without it, PBA runs in pure Lua as described above.
+It cannot be shipped through the Workshop: download it with `phonon.dll` (Steam Audio's runtime) from
+the [latest release](https://github.com/ExtReMLapin/gmod-pba/releases/latest) and put both in
+`garrysmod/lua/bin` (see [Install](#install)), or build it as below. Without it, PBA runs in pure Lua as
+described above.
 
 The module is 64-bit only: start the 64-bit game (`gmod_win64.exe`, Steam's 64-bit launch option),
 not the 32-bit `gmod.exe`. A 32-bit game says so in the Steam Audio tab instead of loading the module.
