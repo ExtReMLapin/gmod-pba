@@ -1301,6 +1301,72 @@ local SUITE = {
 			A.loopCache["pba_test/no_such.wav"] = nil
 			expect(hit).to.equal(false)
 		end },
+		{ name = "IsLooping: a smpl loop counts as the engine counts it (first loop forward, type 0), not any loop listed", func = function()
+			-- A mod shipped wood and metal door sounds whose smpl chunk lists one loop of an unknown type (1024): the engine
+			-- plays them once, but a count of loops alone made PBA take them over as loops that never end (Swing Doors).
+			local function u32(n) return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256) end
+			local function chunk(id, body) return id .. u32(#body) .. body .. (#body % 2 == 1 and "\0" or "") end
+			local function smpl(types) -- one loop per given type, the first one is the one the engine reads
+				local body = u32(0) .. u32(0) .. u32(22676) .. u32(60) .. u32(0) .. u32(0) .. u32(0) .. u32(#types) .. u32(0)
+				for i, t in ipairs(types) do body = body .. u32(i - 1) .. u32(t) .. u32(0) .. u32(999) .. u32(0) .. u32(0) end
+				return chunk("smpl", body)
+			end
+			local function cue(n)
+				local body = u32(n)
+				for i = 1, n do body = body .. u32(i) .. u32(0) .. "data" .. u32(0) .. u32(0) .. u32(0) end
+				return chunk("cue ", body)
+			end
+			local function wav(...)
+				local body = "WAVE" .. chunk("fmt ", string.rep("\0", 16)) .. chunk("data", string.rep("\0", 100)) .. table.concat({ ... })
+				return "RIFF" .. u32(#body) .. body
+			end
+			local files = {
+				["a_forward.wav"] = wav(smpl({ 0 })),
+				["b_type1024.wav"] = wav(smpl({ 1024 })),
+				["c_alternating.wav"] = wav(smpl({ 1 })),
+				["d_second_loop_forward.wav"] = wav(smpl({ 1024, 0 })),
+				["e_first_forward_then_other.wav"] = wav(smpl({ 0, 1024 })),
+				["f_bad_smpl_then_cue.wav"] = wav(smpl({ 1024 }), cue(1)),
+				["g_no_loop.wav"] = wav(smpl({})),
+			}
+			local G = _G
+			local saved = G.file
+			G.file = { Open = function(path)
+				local d = files[string.match(path, "^sound/(.*)$") or ""]
+				if not d then return nil end
+				local p = 0
+				local r = {}
+				function r:Read(n) local s = d:sub(p + 1, p + n) p = p + #s return s end
+				function r:Skip(n) p = p + n end
+				function r:Tell() return p end
+				function r:Seek(n) p = n end
+				function r:Size() return #d end
+				function r:Close() end
+				function r:ReadULong()
+					local a, b, c, e = d:byte(p + 1, p + 4)
+					p = p + 4
+					return (a or 0) + (b or 0) * 256 + (c or 0) * 65536 + (e or 0) * 16777216
+				end
+				return r
+			end }
+			local got = {}
+			local ok, err = pcall(function()
+				for name in pairs(files) do
+					A.loopCache[name] = nil
+					got[name] = A.IsLooping(name)
+					A.loopCache[name] = nil
+				end
+			end)
+			G.file = saved
+			if not ok then error(err, 0) end
+			expect(got["a_forward.wav"]).to.equal(true)
+			expect(got["b_type1024.wav"]).to.equal(false) -- the Swing Doors files: the engine ignores this loop
+			expect(got["c_alternating.wav"]).to.equal(false) -- the engine reads only a forward loop
+			expect(got["d_second_loop_forward.wav"]).to.equal(false) -- only the first loop is read
+			expect(got["e_first_forward_then_other.wav"]).to.equal(true)
+			expect(got["f_bad_smpl_then_cue.wav"]).to.equal(true) -- a cue point loops it anyway
+			expect(got["g_no_loop.wav"]).to.equal(false)
+		end },
 		{ name = "ReevalDue: a still loop and listener are re-evaluated only by the slow fallback (reeval_max_s)", func = function()
 			expect(P.ReevalDue ~= nil).to.beTrue()
 			local cfg = setmetatable({ reeval_adaptive = 1, reeval_move = 8, reeval_max_s = 1, update_interval = 0.25 }, { __index = CFG })

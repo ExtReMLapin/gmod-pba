@@ -650,7 +650,7 @@ end
 
 A.loopCache = A.loopCache or {}
 
---- True if a .wav file carries loop points (a cue point, or a smpl loop): re-emitting it as a one-shot
+--- True if a .wav file carries loop points the engine plays (a cue point, or a forward smpl loop): re-emitting it as a one-shot
 -- would never stop, so such sounds are left to the engine.
 function A.IsLooping(name)
 	name = string.lower(A.SoundFile(name))
@@ -667,11 +667,17 @@ function A.IsLooping(name)
 				while f:Tell() + 8 <= size do
 					local id, len = f:Read(4), f:ReadULong()
 					local nxt = f:Tell() + len + (len % 2)
-					-- as the engine: a cue point loops the file, and so does a sampler loop; a "smpl"
-					-- chunk without loops does not settle it (mh_engine_loop1.wav: smpl 0 loops, then cue)
+					-- as the engine: a cue point loops the file, and so does a sampler loop, but only a forward one
+					-- (type 0) and only the first of them is read: a loop of any other type is ignored and the file
+					-- plays once (Swing Doors door sounds: one loop of type 1024); a "smpl" chunk without a usable
+					-- loop does not settle it (mh_engine_loop1.wav: smpl 0 loops, then cue)
 					if id == "smpl" then
 						f:Skip(28)
-						loop = f:ReadULong() > 0
+						local n = f:ReadULong()
+						if n > 0 and len >= 48 then
+							f:Skip(8) -- sampler data, then the first loop's cue point id
+							loop = f:ReadULong() == 0
+						end
 					elseif id == "cue " then
 						loop = f:ReadULong() > 0
 					end
