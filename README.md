@@ -54,6 +54,7 @@ Server (admin, replicated):
 |---|---|---|
 | `pba_enable` | 1 | 0 = exact vanilla behaviour |
 | `pba_loops` | 1 | Handle looping sounds |
+| `pba_predicted_names` | 1 | Multiplayer: a player is left out of a sound made on him only when his own client plays that name itself (weapon shots); his flashlight and the like are sent to him. 0 = old rule |
 | `pba_trans_props` | 1 | Props obstruct sound |
 | `pba_probes` | 1 | Probe graph on maps without areaportals |
 | `pba_max_paths` | 3 | Paths kept per sound |
