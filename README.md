@@ -1,5 +1,10 @@
 # Physically Based Audio (PBA)
 
+> [!TIP]
+> **Install:** subscribe on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3836359016) and you are done (PBA Light).
+> For the full version (Steam Audio), also put `gmcl_pba_win64.dll` and `phonon.dll` from the
+> [latest release](https://github.com/ExtReMLapin/gmod-pba/releases/latest) into `garrysmod/lua/bin/`: details in [Install](#install).
+
 [Video demo](https://www.youtube.com/watch?v=dOlQGudU47M)
 
 (small subset of features showcased here)
@@ -13,6 +18,9 @@ Pure Lua, server + client. An optional native module (Windows x64) adds Steam Au
 HRTF, simulated reverb and echoes, Doppler (see [below](#optional-native-backend-steam-audio)).
 
 ## Install
+
+> [!IMPORTANT]
+> The DLLs are **not** in the repository nor in the Workshop item: they are only in the release assets.
 
 **PBA Light (pure Lua): subscribe on the Steam Workshop**, nothing else to do:
 [Physically Based Audio on the Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3836359016).
