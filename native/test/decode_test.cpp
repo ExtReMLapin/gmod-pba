@@ -2,8 +2,10 @@
 // Pass: a 16-bit PCM WAV whose 18-byte "fmt " chunk has a cbSize claiming 18 more bytes that are not there
 // (as HL2's sound/combined/*_cc.wav, which also state a block align of 1 and carry a "VDAT" caption chunk
 // after the data) decodes to its full length, as the engine plays it; a correct PCM WAV keeps decoding; the
-// loop start comes from the first loop of a "smpl" chunk, else from the first "cue " point, a smpl chunk
-// without loops not hiding the cue (npc/manhack/mh_engine_loop1.wav).
+// loop start is read as the engine reads it, chunk after chunk in file order, the last one that sets it winning:
+// a "smpl" chunk sets it from its first loop when it has one and that loop is a forward one (type 0; any other
+// type is ignored, as the Swing Doors door sounds' type 1024), a "cue " chunk from its first point (a smpl chunk
+// without a usable loop not hiding the cue: npc/manhack/mh_engine_loop1.wav).
 // `pba_decode_test census <list> <root>`: decodes every file of <list> (lines "path<TAB>engine seconds<TAB>
 // size", read under <root>) and prints those whose decoded length is more than 2 % off the given one.
 #include <cmath>
@@ -39,9 +41,10 @@ static std::string Wav(int frames, uint16_t blockAlign, bool cc) {
 }
 
 // A mono 16-bit PCM WAV of `frames` frames at 44100 Hz followed by a "smpl" chunk of `loops` loops (the
-// first starting at frame smplStart) and a "cue " chunk of one point at frame cueAt (as
-// npc/manhack/mh_engine_loop1.wav: a smpl with 0 loops, then the cue point the engine loops from).
-static std::string LoopWav(int frames, int loops, int smplStart, int cueAt) {
+// first starting at frame smplStart, of type loopType) and a "cue " chunk of one point at frame cueAt (as
+// npc/manhack/mh_engine_loop1.wav: a smpl with 0 loops, then the cue point the engine loops from); cueAt < 0:
+// no cue chunk; cueFirst: the cue chunk comes before the smpl one.
+static std::string LoopWav(int frames, int loops, int smplStart, int cueAt, uint32_t loopType = 0, bool cueFirst = false) {
 	std::string body;
 	auto u32 = [](std::string& d, uint32_t v) { for (int i = 0; i < 4; ++i) d.push_back((char)(v >> (8 * i))); };
 	auto u16 = [](std::string& d, uint16_t v) { for (int i = 0; i < 2; ++i) d.push_back((char)(v >> (8 * i))); };
@@ -50,12 +53,16 @@ static std::string LoopWav(int frames, int loops, int smplStart, int cueAt) {
 	u16(body, 1); u16(body, 1); u32(body, rate); u32(body, rate * 2); u16(body, 2); u16(body, 16);
 	body += "data"; u32(body, frames * 2);
 	for (int i = 0; i < frames; ++i) u16(body, (uint16_t)(int16_t)(12000 * std::sin(2 * 3.14159265 * 440 * i / rate)));
-	body += "smpl"; u32(body, 36 + 24 * loops);
-	for (int i = 0; i < 7; ++i) u32(body, 0);
-	u32(body, (uint32_t)loops); u32(body, 0);
-	for (int l = 0; l < loops; ++l) { u32(body, 0); u32(body, 0); u32(body, (uint32_t)smplStart); u32(body, (uint32_t)frames - 1); u32(body, 0); u32(body, 0); }
-	body += "cue "; u32(body, 4 + 24); u32(body, 1);
-	u32(body, 1); u32(body, (uint32_t)cueAt); body += "data"; u32(body, 0); u32(body, 0); u32(body, (uint32_t)cueAt);
+	std::string smpl, cue;
+	smpl += "smpl"; u32(smpl, 36 + 24 * loops);
+	for (int i = 0; i < 7; ++i) u32(smpl, 0);
+	u32(smpl, (uint32_t)loops); u32(smpl, 0);
+	for (int l = 0; l < loops; ++l) { u32(smpl, 0); u32(smpl, loopType); u32(smpl, (uint32_t)smplStart); u32(smpl, (uint32_t)frames - 1); u32(smpl, 0); u32(smpl, 0); }
+	if (cueAt >= 0) {
+		cue += "cue "; u32(cue, 4 + 24); u32(cue, 1);
+		u32(cue, 1); u32(cue, (uint32_t)cueAt); cue += "data"; u32(cue, 0); u32(cue, 0); u32(cue, (uint32_t)cueAt);
+	}
+	body += cueFirst ? cue + smpl : smpl + cue;
 	std::string d = "RIFF"; u32(d, (uint32_t)body.size()); return d + body;
 }
 
@@ -93,7 +100,7 @@ int main(int argc, char** argv) {
 	const std::string err = render::LoadSound("cc.wav", cc.data(), cc.size(), &secs);
 	Check(err.empty(), ("decode a PCM WAV with a wrong fmt cbSize (" + err + ")").c_str());
 	Check(std::fabs(secs - 1.5) < 0.01, "wrong-cbSize WAV length", secs, 1.5);
-	// loop start: a smpl chunk without loops does not hide the cue point after it; a smpl loop wins
+	// loop start: a smpl chunk without loops does not hide the cue point after it; the last chunk that sets it wins
 	double ls = -1;
 	const std::string noLoops = LoopWav(44100, 0, 0, 11025);
 	Check(render::LoadSound("smpl0.wav", noLoops.data(), noLoops.size(), &secs, &ls).empty(), "decode smpl(0 loops) + cue");
@@ -101,7 +108,21 @@ int main(int argc, char** argv) {
 	ls = -1;
 	const std::string withLoop = LoopWav(44100, 1, 22050, 11025);
 	Check(render::LoadSound("smpl1.wav", withLoop.data(), withLoop.size(), &secs, &ls).empty(), "decode smpl(1 loop) + cue");
-	Check(std::fabs(ls - 0.5) < 0.001, "smpl(1 loop) + cue: loop from the smpl loop", ls, 0.5);
+	Check(std::fabs(ls - 0.25) < 0.001, "smpl(1 forward loop) then cue: the cue, read last, sets the loop start", ls, 0.25);
+	const struct { const char* what; int loops; int cueAt; uint32_t type; bool cueFirst; double expect; } cases[] = {
+		{ "smpl(1 loop, type 1024) then cue: the engine ignores that loop, the cue sets it", 1, 11025, 1024, false, 0.25 },
+		{ "smpl(1 loop, type 1024) alone: no loop marker", 1, -1, 1024, false, 0 },
+		{ "smpl(1 loop, type 1: alternating) alone: no loop marker", 1, -1, 1, false, 0 },
+		{ "smpl(1 forward loop) alone: its start", 1, -1, 0, false, 0.5 },
+		{ "cue then smpl(1 forward loop): the smpl, read last", 1, 11025, 0, true, 0.5 },
+		{ "cue then smpl(1 loop, type 1024): the cue stays", 1, 11025, 1024, true, 0.25 },
+	};
+	for (const auto& c : cases) {
+		ls = -1;
+		const std::string w = LoopWav(44100, c.loops, 22050, c.cueAt, c.type, c.cueFirst);
+		Check(render::LoadSound("loopcase.wav", w.data(), w.size(), &secs, &ls).empty(), "decode a loop case");
+		Check(std::fabs(ls - c.expect) < 0.001, c.what, ls, c.expect);
+	}
 	std::printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
 	return fails ? 1 : 0;
 }

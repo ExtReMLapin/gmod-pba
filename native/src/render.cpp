@@ -3145,23 +3145,26 @@ static bool WalkRiff(const uint8_t* b, size_t size, F&& f) {
 	return true;
 }
 
-// The loop start of a RIFF/WAVE file in its own sample frames, as the engine takes it: the first loop
-// of a "smpl" chunk, else the first point of a "cue " chunk. -1: no marker (or not a WAV).
+// The loop start of a RIFF/WAVE file in its own sample frames, as the engine takes it: the chunks are read in
+// file order and each one that gives a start sets it, the last winning. A "smpl" chunk gives the start of its
+// first loop, only when it has a loop and that first loop is a forward one (type 0; the others, a Swing Doors
+// door sound's type 1024 for one, are ignored and the file plays once); a "cue " chunk gives the sample offset
+// of its first point. The end of a loop is not read. -1: no marker (or not a WAV).
 static double WavLoopStart(const void* data, size_t size, uint32_t* rate) {
 	const auto* b = static_cast<const uint8_t*>(data);
 	auto u32 = [b](size_t i) { return (uint32_t)b[i] | (uint32_t)b[i + 1] << 8 | (uint32_t)b[i + 2] << 16 | (uint32_t)b[i + 3] << 24; };
 	*rate = 0;
-	double smpl = -1, cue = -1;
+	double start = -1;
 	const bool wav = WalkRiff(b, size, [&](const uint8_t* tag, size_t body, uint32_t len) {
 		if (memcmp(tag, "fmt ", 4) == 0 && len >= 8) *rate = u32(body + 4);
-		// smpl: 36-byte header (loop count at +28), then 24-byte loops (start at +8)
-		else if (memcmp(tag, "smpl", 4) == 0 && len >= 36 + 24 && u32(body + 28) > 0) smpl = u32(body + 36 + 8);
+		// smpl: 36-byte header (loop count at +28), then 24-byte loops (type at +4, start at +8)
+		else if (memcmp(tag, "smpl", 4) == 0 && len >= 36 + 24 && u32(body + 28) > 0 && u32(body + 36 + 4) == 0) start = u32(body + 36 + 8);
 		// cue : count, then 24-byte points (sample offset at +20)
-		else if (memcmp(tag, "cue ", 4) == 0 && len >= 4 + 24 && u32(body) > 0) cue = u32(body + 4 + 20);
+		else if (memcmp(tag, "cue ", 4) == 0 && len >= 4 + 24 && u32(body) > 0) start = u32(body + 4 + 20);
 		return false;
 	});
 	if (!wav) return -1;
-	return smpl >= 0 ? smpl : cue;
+	return start;
 }
 
 static std::string Store(const std::string& name, const std::shared_ptr<Sound>& snd);
