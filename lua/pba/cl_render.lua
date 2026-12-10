@@ -1640,6 +1640,27 @@ function A.ImpactCapped(data)
 	return true
 end
 
+-- A sound his own client makes on him or on what he holds (prediction): the engine does not send it to him a second
+-- time, so the server must not relay it to him either. Each such name is reported once (sv_sound, pba_predicted).
+A.predictedSent = A.predictedSent or A.PredictedStore()
+local function reportPredicted(sent, name)
+	if type(name) ~= "string" or name == "" then return end
+	if sent.names[string.lower(A.SoundFile(name))] then return end
+	if not A.PredictedLearn(sent, name) then return end
+	net.Start("pba_predicted")
+	net.WriteString(string.lower(A.SoundFile(name)))
+	net.SendToServer()
+end
+function A.NotePredicted(data)
+	local e = data.Entity
+	if not IsValid(e) then return end
+	local ply = LocalPlayer()
+	if e ~= ply and e:GetOwner() ~= ply then return end
+	if A.Num(A.cfg, "predicted_names") < 0.5 then return end
+	reportPredicted(A.predictedSent, data.OriginalSoundName)
+	reportPredicted(A.predictedSent, data.SoundName)
+end
+
 -- (fallback: a partial autorefresh may reload this file before sh_core)
 A.AddHook("EntityEmitSound", (A.WithChannelRule or function(f) return f end)(function(data)
 	if A.reemitting then
@@ -1655,6 +1676,7 @@ A.AddHook("EntityEmitSound", (A.WithChannelRule or function(f) return f end)(fun
 		if idx then A.StopSource(idx, data.SoundName) end
 		return
 	end
+	A.NotePredicted(data)
 	-- long client-side sounds (music of client-side radios): followed like a loop
 	if A.Loops and A.Loops.HandleClient and A.Loops.HandleClient(data) then return false end
 	-- (a volume / pitch change of a short sound pba re-emitted: its copies', not a restart of the original by the engine)

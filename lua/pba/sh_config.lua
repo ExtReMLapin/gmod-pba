@@ -261,6 +261,7 @@ A.CONFIG = {
 	native_whiz     = { 0, 0, 1, "cl", "With the module: the whizz of a bullet passing your ears (an NPC's miss) is played by the module (HRTF, the room's reverb) instead of the engine, the engine's whizz stopped. The engine's starts a frame before it can be stopped: a faint click may remain. Needs pba_whiz on the server. 0 = the engine's own, unprocessed." },
 	meme_pipe       = { 1, 0, 1, "sv", "The \"metal pipe falling\" prop (spawn menu > PBA > Metal pipe, and a stack of four): each impact plays a pipe clang that goes through pba like any world sound. 0 = the entities are not spawnable and existing ones are removed." },
 	loops           = { 1, 0, 1, "sv", "Take over looping sounds (vehicles, fire, alarms) and muffle them in place on each client." },
+	predicted_names = { 1, 0, 1, "sv", "In multiplayer a player is left out of a sound made on him or on what he holds only when his own client plays that sound name itself (a weapon's shot, some steps: each client reports the names it plays). Everything else of his own (his flashlight) is sent to him like to anybody. 0 = every sound made on him or his weapon during his command is left out: nobody heard their own flashlight while others were relayed it." },
 }
 
 --- The one option reader. cfg: the table read (nil = A.cfg); a table without the option (a bench's partial

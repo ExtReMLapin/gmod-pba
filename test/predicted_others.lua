@@ -42,8 +42,16 @@ local function inCommand(key, fn)
 	job:sleep(0.3)
 end
 inCommand("other", function() bot:EmitSound("vo/npc/male01/pain07.wav", 80) end)
+-- the host's client reports the names it plays for himself (pba_predicted): only those are left out of his relay
+A.predictedNames[ply] = A.predictedNames[ply] or A.PredictedStore()
+A.PredictedLearn(A.predictedNames[ply], "Weapon_Pistol.Single")
 inCommand("weapon", function() ply:GetActiveWeapon():EmitSound("Weapon_Pistol.Single") end)
 inCommand("self", function() ply:EmitSound("HL2Player.BurnPain") end)
+-- his flashlight is a plain EmitSound: the engine sends it to him, nothing leaves him out of it
+inCommand("flash", function()
+	res.flashSkipped = A.PredictedSkip({ Entity = ply, SoundName = "items/flashlight1.wav", OriginalSoundName = "HL2Player.FlashLightOn" },
+		GetPredictionPlayer(), A.predictedNames[ply], A.On(A.cfg, "predicted_names"))
+end)
 bot:Kick("test done")
-res.pass = res.otherPredicted == true and res.weaponPredicted == true and res.other == 1 and res.weapon == 0 and res.self == 0
+res.pass = res.otherPredicted == true and res.weaponPredicted == true and res.other == 1 and res.weapon == 0 and res.self == 0 and res.flashSkipped == false
 return res

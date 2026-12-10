@@ -292,11 +292,22 @@ end
 --- True when entity e's sound, made during `predicted`'s command, is one his client predicts itself: the
 -- engine leaves him out of it (the suppressed host of a filter using prediction rules: what he and what he
 -- holds emit in shared code). Another entity's sound made during his command (an NPC his bullet hits, a
--- window it breaks) is sent to him as to anyone.
-local function predictedBy(e, predicted)
-	if not IsValid(predicted) or not IsValid(e) then return false end
-	return e == predicted or e:GetOwner() == predicted
-end
+-- window it breaks) is sent to him as to anyone; so is what he and his weapon make without prediction rules.
+-- Which names it is: reported by each client (net "pba_predicted"), A.PredictedSkip.
+util.AddNetworkString("pba_predicted")
+A.predictedNames = A.predictedNames or setmetatable({}, { __mode = "k" }) -- player -> A.PredictedStore()
+local predictedRate = setmetatable({}, { __mode = "k" }) -- player -> { second, reports }
+net.Receive("pba_predicted", function(_, ply)
+	if not IsValid(ply) then return end
+	local now = math.floor(RealTime())
+	local r = predictedRate[ply]
+	if not r or r[1] ~= now then r = { now, 0 } predictedRate[ply] = r end
+	r[2] = r[2] + 1
+	if r[2] > 30 then return end -- (a client reports a name once: a flood is not one)
+	local store = A.predictedNames[ply]
+	if not store then store = A.PredictedStore() A.predictedNames[ply] = store end
+	A.PredictedLearn(store, net.ReadString())
+end)
 
 --- True when ply's module plays his own sounds too (userinfo pba_native_own_want, with pba_native_all).
 local function wantsOwn(ply)
@@ -330,7 +341,7 @@ local function prepare(snd)
 	-- own: the engine plays it on him, clear. Those of his command in multiplayer go to nobody (his client
 	-- predicts them, below)
 	-- the player whose command made the sound, when his client predicts it (nobody otherwise)
-	snd.skip = not sp and predictedBy(data.Entity, predicted) and predicted or nil
+	snd.skip = not sp and A.PredictedSkip(data, predicted, A.predictedNames[predicted], A.On(A.cfg, "predicted_names")) and predicted or nil
 	snd.step = not sp and stepper(data)
 	return true
 end

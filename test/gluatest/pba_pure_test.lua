@@ -1367,6 +1367,41 @@ local SUITE = {
 			expect(got["f_bad_smpl_then_cue.wav"]).to.equal(true) -- a cue point loops it anyway
 			expect(got["g_no_loop.wav"]).to.equal(false)
 		end },
+		{ name = "Predicted sounds: a player's own sound is left out of the relay only for a name his client plays itself (his flashlight is not)", func = function()
+			-- The engine leaves a player out of a sound only when the code that makes it asks for prediction rules (a
+			-- weapon's shot, some steps): the flashlight (a plain EmitSound) is sent to him. All of his command's sounds
+			-- were left out, so in multiplayer nobody heard his own flashlight while others were relayed it.
+			local function ent(owner) local e = {} function e:IsValid() return true end function e:GetOwner() return owner end return e end
+			local ply = ent(nil)
+			local wep = ent(ply)
+			local npc = ent(nil)
+			local store = A.PredictedStore()
+			local function snd(e, name, orig) return { Entity = e, SoundName = name, OriginalSoundName = orig } end
+			local flash = snd(ply, "items/flashlight1.wav", "HL2Player.FlashLightOn")
+			local shot = snd(ply, "weapons/pistol/pistol_fire2.wav", "Weapon_Pistol.Single")
+			-- nothing learned yet: no name is left out (a sound is never lost, a first shot may be heard twice)
+			expect(A.PredictedSkip(flash, ply, store, true)).to.equal(false)
+			expect(A.PredictedSkip(shot, ply, store, true)).to.equal(false)
+			-- the client reports a name it played for himself
+			expect(A.PredictedLearn(store, "Weapon_Pistol.Single")).to.equal(true)
+			expect(A.PredictedSkip(shot, ply, store, true)).to.equal(true) -- by script name
+			expect(A.PredictedSkip(snd(wep, "weapons/pistol/pistol_fire3.wav", "Weapon_Pistol.Single"), ply, store, true)).to.equal(true) -- his weapon, another random wave
+			expect(A.PredictedSkip(flash, ply, store, true)).to.equal(false) -- his flashlight is still sent to him
+			expect(A.PredictedSkip(snd(npc, shot.SoundName, shot.OriginalSoundName), ply, store, true)).to.equal(false) -- not his
+			expect(A.PredictedSkip(shot, nil, store, true)).to.equal(false) -- nobody predicts (singleplayer, no command)
+			-- a file name is the same key whatever its sound characters and capitals
+			expect(A.PredictedLearn(store, "*)Weapons/Pistol/Pistol_Fire9.wav")).to.equal(true)
+			expect(A.PredictedSkip(snd(ply, "weapons/pistol/pistol_fire9.wav", nil), ply, store, true)).to.equal(true)
+			-- the option off: the old rule, everything he or his weapon makes during his command
+			expect(A.PredictedSkip(flash, ply, A.PredictedStore(), false)).to.equal(true)
+			expect(A.PredictedSkip(snd(npc, shot.SoundName), ply, A.PredictedStore(), false)).to.equal(false)
+			-- bad input and the cap on what a client may report
+			expect(A.PredictedLearn(store, nil)).to.equal(false)
+			expect(A.PredictedLearn(store, "")).to.equal(false)
+			expect(A.PredictedLearn(store, string.rep("a", 400))).to.equal(false)
+			for i = 1, 400 do A.PredictedLearn(store, "sound/x" .. i .. ".wav") end
+			expect(store.n <= 256).to.beTrue()
+		end },
 		{ name = "ReevalDue: a still loop and listener are re-evaluated only by the slow fallback (reeval_max_s)", func = function()
 			expect(P.ReevalDue ~= nil).to.beTrue()
 			local cfg = setmetatable({ reeval_adaptive = 1, reeval_move = 8, reeval_max_s = 1, update_interval = 0.25 }, { __index = CFG })

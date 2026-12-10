@@ -455,6 +455,45 @@ function A.SoundFile(name)
 	return (string.gsub(name or "", "^[%^%)%*#@<>!%?%$&~`+%%%(}]+", ""))
 end
 
+-- ------------------------------------------------------------------ sounds a client plays for himself
+-- The engine leaves a player out of a sound only when the code that makes it asks for prediction rules (a weapon's
+-- shot, some steps): his client plays those itself. A plain EmitSound (his flashlight) is sent to him like to anybody.
+-- A sound made for a player (by him, or by what he holds) cannot tell which it is, so each client reports the names it
+-- plays for himself (cl_render, pba_predicted) and the server leaves him out of those names only (sv_sound).
+A.PREDICT_MAX = 256 -- names a client may report
+A.PREDICT_NAME_MAX = 160
+
+--- A fresh store of reported names (one per player, on the server; the names already sent, on the client).
+function A.PredictedStore() return { n = 0, names = {} } end
+
+--- Records a reported sound name (script name or file, sound characters and capitals ignored). False: not a name
+-- worth keeping (empty, too long, or the store is full). True: known now.
+function A.PredictedLearn(store, name)
+	if type(name) ~= "string" or name == "" or #name > A.PREDICT_NAME_MAX then return false end
+	local key = string.lower(A.SoundFile(name))
+	if key == "" then return false end
+	if store.names[key] then return true end
+	if store.n >= A.PREDICT_MAX then return false end
+	store.names[key] = true
+	store.n = store.n + 1
+	return true
+end
+
+--- True when the engine leaves `predicted` out of this sound: it is his (made on him, or on what he holds) and his
+-- client plays that name itself. `on` false (pba_predicted_names 0): the old rule, every sound made on him or his
+-- weapon during his command.
+function A.PredictedSkip(data, predicted, store, on)
+	local e = data.Entity
+	if not IsValid(predicted) or not IsValid(e) then return false end
+	if e ~= predicted and e:GetOwner() ~= predicted then return false end
+	if not on then return true end
+	local names = store and store.names
+	if not names then return false end
+	local a, b = data.OriginalSoundName, data.SoundName
+	if a and names[string.lower(A.SoundFile(a))] then return true end
+	return b ~= nil and names[string.lower(A.SoundFile(b))] == true
+end
+
 --- The name without the dry-mix character "#" (sound characters kept otherwise): the engine runs no
 -- DSP on a "#" sound, so pba's muffling preset would be ignored. Same file, same other characters.
 function A.WithoutDryMix(name)
